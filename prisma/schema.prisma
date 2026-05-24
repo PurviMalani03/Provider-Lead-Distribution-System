@@ -1,0 +1,51 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Service {
+  id    String @id @default(uuid())
+  name  String @unique // Service 1, Service 2, Service 3
+  leads Lead[]
+}
+model Provider {
+  id              Int              @id // Matches IDs 1 through 8 explicitly
+  name            String
+  monthlyQuota    Int              @default(10)
+  leadsReceived   Int              @default(0)
+  lastAssignedAt  DateTime         @default(now())
+  leadAllocations LeadAllocation[]
+}
+model Lead {
+  id          String           @id @default(uuid())
+  name        String
+  phone       String
+  city        String
+  description String
+  serviceId   String
+  service     Service          @relation(fields: [serviceId], references: [id])
+  allocations LeadAllocation[]
+  createdAt   DateTime         @default(now())
+
+  // Database-level enforcement: same phone cannot create another lead for the SAME service
+  @@unique([phone, serviceId])
+}
+model LeadAllocation {
+  id         String   @id @default(uuid())
+  leadId     String
+  providerId Int
+  lead       Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  provider   Provider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  assignedAt DateTime @default(now())
+
+  // Security rule: The same provider cannot receive the exact same lead twice
+  @@unique([leadId, providerId])
+}

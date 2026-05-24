@@ -1,36 +1,70 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+Provider Lead Distribution System
+A high-performance, concurrent lead routing engine built with Next.js, Prisma, and PostgreSQL. This system dynamically distributes incoming customer requests to a pool of service providers based on strict routing rules, fairness algorithms, and absolute quota limits.
 
-## Getting Started
+✨ Core Features
+Concurrency & Deadlock Prevention: Utilizes sequential database row-locking (FOR UPDATE ORDER BY id ASC) within Prisma $transaction blocks to safely process simultaneous mass lead injections without race conditions or database panics.
 
-First, run the development server:
+Fairness Algorithm: Implements a Round-Robin distribution model using a lastAssignedAt timestamp to ensure backup pool leads are distributed evenly among eligible providers.
 
-```bash
+Strict Quota Enforcement: Hard-capped provider limits (10 leads/month). The engine evaluates live database state before every assignment to prevent over-allocation.
+
+Live Sync Dashboard: A responsive, dark-mode administrative dashboard that polls real-time distribution metrics, assignments, and provider capacities.
+
+Integrated Stress Testing: Built-in /test-tools webhook API to deep-clean the database, reset quotas, and fire parallel multi-service requests to simulate real-world traffic spikes.
+
+🛠️ Tech Stack
+Framework: Next.js (App Router)
+
+Database: PostgreSQL (Neon Serverless)
+
+ORM: Prisma Client
+
+Styling: Inline CSS / CSS Modules (Premium Dark Mode UI)
+
+📋 Distribution Rules Engine
+The core routing algorithm (app/api/request-service/route.ts) enforces the following business logic for every incoming lead. Each lead must be assigned to exactly 3 total providers.
+
+Service Type	Mandatory Provider(s)	Eligible Backup Pool
+Service 1	Provider 1	Providers 2, 3, 4
+Service 2	Provider 5	Providers 6, 7, 8
+Service 3	Providers 1 & 4	Providers 2, 3, 5, 6, 7, 8
+If a mandatory provider has reached their quota, or if the backup pool cannot satisfy the 3-provider minimum without breaching quotas, the transaction safely rolls back and returns an ALLOCATION_FAILED error.
+
+🚀 Getting Started
+1. Environment Variables
+Create a .env file in the root directory and add your PostgreSQL connection string:
+
+Code snippet
+DATABASE_URL="postgresql://user:password@host/db?sslmode=require"
+2. Install Dependencies
+Bash
+npm install
+3. Database Setup
+Push the Prisma schema to your database to create the required tables (Provider, Service, Lead, LeadAllocation):
+
+Bash
+npx prisma db push
+(Note: Ensure your database is seeded with 8 Providers and 3 Services before testing).
+
+4. Run the Development Server
+Bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+Navigate to http://localhost:3000 to access the customer-facing request form.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+🧪 Testing & Diagnostics
+To evaluate the system's ability to handle parallel execution and concurrency, navigate to the Test Tools portal (or use an API client like Postman):
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Reset Database State: Send a POST request to /api/test-tools with {"action": "reset_quota"}. This safely scrubs all transaction history and resets all provider capacities strictly to 10, while resetting the round-robin fairness clocks.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Concurrent Stress Test: Send a POST request to /api/test-tools with {"action": "stress_test"}. This fires 10 simultaneous, asynchronous leads across all 3 service types at the exact same millisecond to test row-locking integrity.
 
-## Learn More
+Alternatively, utilize the Live Dashboard at /dashboard to visually monitor the distribution matrix update in real-time as leads hit the system.
 
-To learn more about Next.js, take a look at the following resources:
+📂 Key Architecture Files
+app/page.tsx: Customer-facing submission form (Dark Mode).
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+app/dashboard/page.tsx: Live-syncing admin interface.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+app/api/request-service/route.ts: The core transactional routing and fairness engine.
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+app/api/test-tools/route.ts: Diagnostic webhooks for state resets and parallel load testing.
